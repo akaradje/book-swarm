@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book Swarm — AI Book Generator</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @keyframes pulse-glow { 0%,100% { box-shadow: 0 0 8px rgba(168,85,247,0.4); } 50% { box-shadow: 0 0 20px rgba(168,85,247,0.8); } }
+  @keyframes slide-up { from { opacity:0; transform: translateY(12px); } to { opacity:1; transform: translateY(0); } }
+  @keyframes fade-in { from { opacity:0; } to { opacity:1; } }
+  .animate-slide-up { animation: slide-up 0.35s ease-out; }
+  .animate-fade-in { animation: fade-in 0.5s ease-out; }
+  .pulse-glow { animation: pulse-glow 2s infinite; }
+  .content-scroll { scrollbar-width: thin; scrollbar-color: #374151 #111827; }
+  ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: #111827; } ::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+</style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen">
+<div class="max-w-7xl mx-auto px-4 py-6">
+
+  <!-- Header -->
+  <div class="text-center mb-8">
+    <h1 class="text-5xl font-black tracking-tight bg-gradient-to-r from-purple-400 via-pink-400 to-cyan-400 bg-clip-text text-transparent">
+      Book Swarm
+    </h1>
+    <p class="text-gray-500 mt-2 text-lg">Multi-Agent Swarm · Real-Time Book Generation</p>
+  </div>
+
+  <!-- Form -->
+  <form id="generate-form" class="bg-gray-900 rounded-2xl p-6 mb-6 border border-gray-800 shadow-xl">
+    <div class="flex flex-wrap gap-4 items-end">
+      <div class="flex-1 min-w-48">
+        <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Title</label>
+        <input name="title" required class="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white focus:ring-2 focus:ring-purple-500 outline-none text-lg" placeholder="Enter book title...">
+      </div>
+      <div class="w-36">
+        <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Genre</label>
+        <select name="genre" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white focus:ring-2 focus:ring-purple-500 outline-none">
+          <option value="fiction">Fiction</option>
+          <option value="nonfiction">Non-Fiction</option>
+        </select>
+      </div>
+      <div class="w-28">
+        <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Chapters</label>
+        <input name="num_chapters" type="number" value="5" min="2" max="20" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white focus:ring-2 focus:ring-purple-500 outline-none">
+      </div>
+      <div class="w-32">
+        <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Words</label>
+        <input name="word_count" type="number" value="10000" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white focus:ring-2 focus:ring-purple-500 outline-none">
+      </div>
+      <div class="flex-1 min-w-48">
+        <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Style</label>
+        <input name="style_description" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-white focus:ring-2 focus:ring-purple-500 outline-none" placeholder="e.g. cinematic, poetic, warm...">
+      </div>
+      <button type="submit" id="submit-btn" class="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold py-3 px-8 rounded-xl transition-all text-lg shadow-lg shadow-purple-900/30">
+        Generate
+      </button>
+    </div>
+  </form>
+
+  <!-- Progress bar -->
+  <div id="progress-bar" class="hidden mb-6 animate-fade-in">
+    <div class="flex items-center gap-3 mb-2">
+      <span id="phase-label" class="text-sm text-purple-400 font-semibold"></span>
+      <span id="phase-spinner" class="hidden w-4 h-4 border-2 border-purple-400 border-t-transparent rounded-full animate-spin"></span>
+    </div>
+    <div class="w-full bg-gray-800 rounded-full h-2">
+      <div id="progress-fill" class="bg-gradient-to-r from-purple-500 to-cyan-500 h-2 rounded-full transition-all duration-700" style="width:0%"></div>
+    </div>
+  </div>
+
+  <!-- Chapter Grid -->
+  <div id="chapter-grid" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+    <!-- JS fills this -->
+  </div>
+
+  <!-- Critic Results -->
+  <div id="critic-panel" class="hidden mb-6">
+    <h2 class="text-lg font-bold text-gray-300 mb-3">Critic Results</h2>
+    <div id="critic-list" class="space-y-3"></div>
+  </div>
+
+  <!-- Download -->
+  <div id="download-bar" class="hidden bg-gray-900 rounded-2xl p-6 border border-gray-800 shadow-xl animate-slide-up text-center">
+    <h2 class="text-xl font-bold mb-2">Your book is ready</h2>
+    <div class="flex gap-4 justify-center">
+      <a id="dl-docx" href="#" class="bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-3 px-8 rounded-xl transition shadow-lg shadow-cyan-900/30">Download .docx</a>
+      <a id="dl-pdf" href="#" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-8 rounded-xl transition shadow-lg shadow-emerald-900/30">Download .pdf</a>
+    </div>
+  </div>
+
+  <!-- Error -->
+  <div id="error-box" class="hidden bg-red-900/30 border border-red-800 rounded-2xl p-6 text-center animate-fade-in">
+    <p class="text-red-400 font-semibold text-lg">Error</p>
+    <p id="error-msg" class="text-red-300 mt-1"></p>
+    <button onclick="location.reload()" class="mt-4 bg-red-700 hover:bg-red-600 text-white font-bold py-2 px-6 rounded-xl transition">Try Again</button>
+  </div>
+
+</div>
+
+<script>
+const form = document.getElementById('generate-form');
+const submitBtn = document.getElementById('submit-btn');
+const progressBar = document.getElementById('progress-bar');
+const progressFill = document.getElementById('progress-fill');
+const phaseLabel = document.getElementById('phase-label');
+const phaseSpinner = document.getElementById('phase-spinner');
+const chapterGrid = document.getElementById('chapter-grid');
+const criticPanel = document.getElementById('critic-panel');
+const criticList = document.getElementById('critic-list');
+const downloadBar = document.getElementById('download-bar');
+const dlDocx = document.getElementById('dl-docx');
+const dlPdf = document.getElementById('dl-pdf');
+const errorBox = document.getElementById('error-box');
+const errorMsg = document.getElementById('error-msg');
+
+let bookId = null;
+let chapters = {};
+let phaseProgress = { orchestrating: 10, outlining: 25, drafting: 50, specialists: 70, critique: 85, complete: 100 };
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  reset();
+  const data = new FormData(form);
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Generating...';
+  submitBtn.className = 'bg-gray-700 text-gray-400 font-bold py-3 px-8 rounded-xl transition-all text-lg';
+
+  const resp = await fetch('/api/generate', { method: 'POST', body: data });
+  const json = await resp.json();
+  bookId = json.book_id;
+
+  const es = new EventSource(`/api/progress/${bookId}`);
+  es.onmessage = (ev) => {
+    const p = JSON.parse(ev.data);
+    handleEvent(p);
+    if (p.event === 'complete' || p.event === 'error') es.close();
+  };
+});
+
+function handleEvent(p) {
+  if (p.event === 'phase') {
+    showProgress(p.phase, p.message);
+  }
+  if (p.event === 'outline_done') {
+    p.titles.forEach((title, i) => addChapterCard(i+1, title, 'planned'));
+  }
+  if (p.event === 'chapter_plan') {
+    updateChapterCard(p.chapter_num, 'planned', p.scenes?.length || 0);
+  }
+  if (p.event === 'chapter_draft') {
+    chapters[p.chapter_num] = p;
+    updateChapterCard(p.chapter_num, 'drafted', p.word_count, p.content_preview);
+  }
+  if (p.event === 'specialist_done') {
+    updateChapterStatus(p.chapter_num, 'refined');
+  }
+  if (p.event === 'critic_done') {
+    updateChapterStatus(p.chapter_num, p.pass ? 'approved' : 'flagged');
+    addCriticCard(p);
+  }
+  if (p.event === 'complete') {
+    showProgress('complete', 'Done!');
+    phaseSpinner.classList.add('hidden');
+    downloadBar.classList.remove('hidden');
+    dlDocx.href = `/api/download/${bookId}/docx`;
+    dlPdf.href = `/api/download/${bookId}/pdf`;
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Generate Another';
+    submitBtn.className = 'bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold py-3 px-8 rounded-xl transition-all text-lg shadow-lg shadow-purple-900/30';
+  }
+  if (p.event === 'error') {
+    phaseSpinner.classList.add('hidden');
+    errorBox.classList.remove('hidden');
+    errorMsg.textContent = p.message;
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Try Again';
+    submitBtn.className = 'bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold py-3 px-8 rounded-xl transition-all text-lg shadow-lg shadow-purple-900/30';
+  }
+}
+
+function showProgress(phase, message) {
+  progressBar.classList.remove('hidden');
+  phaseLabel.textContent = message || phase;
+  phaseSpinner.classList.remove('hidden');
+  let pct = phaseProgress[phase] || 50;
+  progressFill.style.width = pct + '%';
+  if (phase === 'complete') progressFill.style.width = '100%';
+}
+
+function addChapterCard(num, title, status) {
+  chapterGrid.classList.remove('hidden');
+  const card = document.createElement('div');
+  card.id = 'ch-' + num;
+  card.className = 'bg-gray-900 rounded-xl p-4 border border-gray-800 animate-slide-up';
+  card.innerHTML = `
+    <div class="flex items-center justify-between mb-2">
+      <span class="text-xs text-gray-500 font-mono">Ch ${num}</span>
+      <span class="status-badge px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-800 text-gray-500">planned</span>
+    </div>
+    <h3 class="font-semibold text-sm text-gray-200">${title || 'Untitled'}</h3>
+    <div class="meta text-xs text-gray-600 mt-1 hidden"></div>
+    <div class="preview text-xs text-gray-500 mt-2 line-clamp-4 content-scroll hidden max-h-24 overflow-y-auto"></div>
+  `;
+  chapterGrid.appendChild(card);
+}
+
+function updateChapterCard(num, status, extra, preview) {
+  const card = document.getElementById('ch-' + num);
+  if (!card) return;
+  const badge = card.querySelector('.status-badge');
+  const colors = { planned: 'bg-gray-800 text-gray-500', drafted: 'bg-blue-900 text-blue-300 pulse-glow', refined: 'bg-purple-900 text-purple-300', approved: 'bg-green-900 text-green-300', flagged: 'bg-red-900 text-red-300' };
+  badge.className = 'status-badge px-2 py-0.5 rounded-full text-xs font-semibold ' + (colors[status] || colors.planned);
+  badge.textContent = status;
+  if (extra && status === 'drafted') {
+    card.querySelector('.meta').classList.remove('hidden');
+    card.querySelector('.meta').textContent = extra.toLocaleString() + ' words';
+  }
+  if (preview) {
+    card.querySelector('.preview').classList.remove('hidden');
+    card.querySelector('.preview').textContent = preview;
+  }
+}
+
+function updateChapterStatus(num, status) {
+  updateChapterCard(num, status, null, null);
+}
+
+function addCriticCard(p) {
+  criticPanel.classList.remove('hidden');
+  const div = document.createElement('div');
+  div.className = 'bg-gray-900 rounded-xl p-4 border ' + (p.pass ? 'border-green-800' : 'border-red-800') + ' animate-slide-up';
+  div.innerHTML = `
+    <div class="flex items-center justify-between mb-2">
+      <span class="text-sm font-semibold">Ch ${p.chapter_num}</span>
+      <span class="px-2 py-0.5 rounded-full text-xs font-bold ${p.pass ? 'bg-green-900 text-green-300' : 'bg-red-900 text-red-300'}">${p.pass ? 'PASS' : 'FAIL'} · ${p.score}/100</span>
+    </div>
+    ${p.issues?.length ? '<div class="text-xs text-red-400 mt-2">' + p.issues.map(i => '<p>• ' + i + '</p>').join('') + '</div>' : ''}
+    ${p.corrections?.length ? '<div class="text-xs text-cyan-400 mt-1">' + p.corrections.map(c => '<p>→ ' + c + '</p>').join('') + '</div>' : ''}
+  `;
+  criticList.appendChild(div);
+}
+
+function reset() {
+  bookId = null;
+  chapters = {};
+  progressBar.classList.add('hidden');
+  progressFill.style.width = '0%';
+  phaseSpinner.classList.add('hidden');
+  chapterGrid.classList.add('hidden');
+  chapterGrid.innerHTML = '';
+  criticPanel.classList.add('hidden');
+  criticList.innerHTML = '';
+  downloadBar.classList.add('hidden');
+  errorBox.classList.add('hidden');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+Verify the factual claims in this non-fiction chapter. For each claim flagged with requires_citation, check accuracy and provide a citation.
+
+Chapter {{ chapter_num }}: "{{ title }}"
+
+CHAPTER CONTENT:
+{{ content }}
+
+Claims requiring verification:
+{% for claim in claims %}
+- {{ claim }}
+{% endfor %}
+
+For each claim, determine if it is verifiable. Return:
+
+{
+  "verifications": [
+    {
+      "claim": "the original claim text",
+      "verified": true/false,
+      "source_url": "URL of source if found",
+      "citation_text": "How to cite this source"
+    }
+  ]
+}
+
+If no claims are flagged, return {"verifications": []}.
+
+OUTPUT JSON ONLY. No prose, no markdown fences.

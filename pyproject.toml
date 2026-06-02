@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bookswarm"
+version = "0.1.0"
+description = "Multi-Agent Swarm for full-length book production"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Book Swarm Team" }]
+keywords = ["ai", "book", "writing", "multi-agent", "langgraph"]
+
+dependencies = [
+    "langgraph>=0.4",
+    "anyio>=4",
+    "redis>=5",
+    "psycopg[binary]>=3",
+    "sqlalchemy>=2",
+    "pydantic>=2",
+    "pydantic-settings>=2",
+    "python-docx>=1",
+    "weasyprint>=63",
+    "anthropic>=0.60",
+    "alembic>=1.15",
+    "asyncpg>=0.30",
+    "celery[redis]>=5",
+    "jinja2>=3",
+]
+
+[project.optional-dependencies]
+web = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    "python-multipart>=0.0.20",
+]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.25",
+    "mypy>=1",
+]
+
+[project.scripts]
+bookswarm = "bookswarm.main:main"
+
+[tool.setuptools]
+packages = { find = { where = ["."], include = ["bookswarm", "bookswarm.*"] } }
+
+[tool.setuptools.package-data]
+bookswarm = ["prompts/**/*.j2"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+exclude = ["tests/", ".venv/", "build/"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["bookswarm/tests"]
+asyncio_default_fixture_loop_scope = "function"

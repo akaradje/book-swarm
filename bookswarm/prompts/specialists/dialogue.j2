@@ -1,0 +1,22 @@
+Refine the dialogue in this chapter. Make conversations more natural, varied, and character-appropriate.
+
+Chapter {{ chapter_num }}: "{{ title }}"
+
+STYLE GUIDE:
+{% for key, value in style_guide.items() %}
+- {{ key }}: {{ value }}
+{% endfor %}
+
+CHAPTER CONTENT:
+{{ content }}
+
+Improvements to apply:
+- Vary sentence length within dialogue
+- Ensure each character has a distinct voice
+- Replace exposition-heavy dialogue with subtext and action beats
+- Cut filler words ("um", "well" unless character-appropriate)
+
+Preserve all plot points, character actions, and narrative structure.
+Only modify dialogue — narration stays exactly as-is.
+
+OUTPUT JSON ONLY matching the ChapterDraft schema with updated content.

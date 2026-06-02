@@ -1,0 +1,21 @@
+Enrich this chapter with sensory detail. Add sight, sound, smell, and texture where they enhance the reader's immersion.
+
+Chapter {{ chapter_num }}: "{{ title }}"
+
+STYLE GUIDE:
+{% for key, value in style_guide.items() %}
+- {{ key }}: {{ value }}
+{% endfor %}
+
+CHAPTER CONTENT:
+{{ content }}
+
+Improvements to apply:
+- Add 2-3 sensory beats to each key scene (sight, sound, smell, texture, taste)
+- Ground emotional moments with physical sensation
+- Use specific, concrete sensory details — not generic ones
+- Don't overdo it: preserve the chapter's pacing and word count
+
+Preserve all plot points, character actions, and dialogue exactly as written.
+
+OUTPUT JSON ONLY matching the ChapterDraft schema with updated content.

@@ -1,0 +1,26 @@
+Verify the factual claims in this non-fiction chapter. Flag anything unverifiable.
+
+Chapter {{ chapter_num }}: "{{ title }}"
+
+CHAPTER CONTENT:
+{{ content }}
+
+Check for:
+- Statistical claims without proper sourcing
+- Facts stated as definitive without evidence
+- Claims that contradict well-known data
+- Citations that don't actually support the claim made
+- Outdated information presented as current
+
+Return:
+{
+  "pass": true/false,
+  "score": 0-100,
+  "issues": ["specific unverifiable claims with quotes from the text"],
+  "corrections": ["how to fix each claim — add source, rephrase, or remove"]
+}
+
+A score below 50 is a FAIL. Every factual claim must be verifiable or explicitly
+marked as opinion.
+
+OUTPUT JSON ONLY. No prose, no markdown fences.

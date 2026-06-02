@@ -1,0 +1,43 @@
+Cross-reference this chapter against the book's lore. Report every conflict.
+
+Chapter {{ chapter_num }}: "{{ title }}"
+
+CHARACTERS USED IN THIS CHAPTER:
+{% if characters_used %}
+{% for char in characters_used %}
+- {{ char }}
+{% endfor %}
+{% else %}
+(None listed)
+{% endif %}
+
+OPEN PLOT THREADS:
+{% if open_threads %}
+{% for thread in open_threads %}
+- {{ thread }}
+{% endfor %}
+{% else %}
+(None listed)
+{% endif %}
+
+CHAPTER CONTENT:
+{{ content }}
+
+Check for:
+- Character name inconsistencies (same character referenced with different names)
+- Timeline contradictions (events referenced out of order)
+- Open threads that should have been addressed but weren't
+- Characters acting inconsistently with their established traits
+- Locations or objects described differently than in earlier chapters
+
+Return:
+{
+  "pass": true/false,
+  "score": 0-100,
+  "issues": ["specific conflict descriptions with chapter references"],
+  "corrections": ["specific fix instructions"]
+}
+
+A score below 60 is a FAIL — continuity errors break reader trust.
+
+OUTPUT JSON ONLY. No prose, no markdown fences.

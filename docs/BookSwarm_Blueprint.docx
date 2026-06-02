@@ -1,0 +1,606 @@
+Book Swarm System — Architecture Blueprint v1.0
+
+**BOOK SWARM SYSTEM**
+
+พิมพ์เขียวระบบ Agent Swarm สำหรับผลิตหนังสือ
+
+*Architecture Blueprint v1.0*
+
+Multi-genre · Dual Output · Production-grade
+
+1. ภาพรวมระบบ (System Overview)
+
+ระบบนี้ออกแบบมาเพื่อแก้ปัญหาหลักของ AI เขียนหนังสือในปัจจุบัน — AI สมองเบลอกลางทาง, สำนวนโดด, และเนื้อหาขัดแย้งกันเองระหว่างบท — โดยใช้สถาปัตยกรรม Multi-Agent Swarm แบ่งงานให้บอตหลายร้อยตัวทำงานขนานกัน แต่ละตัวมีขอบเขตงานชัดเจน ควบคุมด้วย LangGraph StateGraph และแชร์ข้อมูลผ่าน Lore Master DB กลาง
+
+1.1 หลักการออกแบบ (Design Principles)
+
+- Separation of Concerns — บอตแต่ละตัวทำงานเดียว ไม่ข้ามหน้าที่
+
+- State-Driven Consistency — ทุก agent อ่าน/เขียน state กลาง ไม่มี agent รู้เรื่องทั้งเล่มในคราวเดียว
+
+- Feedback Loop First — ทุก output ผ่าน critic ก่อน ระบบ retry อัตโนมัติ
+
+- Pyramid Merge — รวม 2 บทต่อรอบ ป้องกัน context overflow
+
+- Genre-Agnostic Core — เปลี่ยน prompt template เพื่อสลับ Fiction / Non-fiction ไม่ต้องแก้ core code
+
+1.2 Tech Stack
+
+| **Layer** | **Technology** | **เหตุผลที่เลือก** |
+| --- | --- | --- |
+| Orchestration | LangGraph (Python) | State machine + feedback loop ครบในตัว |
+| Parallel Execution | asyncio + anyio | รัน worker agents จริงพร้อมกัน |
+| LLM Backend | deepseek v4 pro หรือ deepseek-v4-flash | ถูก เร็ว สำหรับ volume สูง |
+| State Store | Redis + PostgreSQL | Redis = hot state, PG = persistent lore |
+| File Export | python-docx + WeasyPrint | Word .docx และ PDF พร้อมพิมพ์ |
+| CMS Publish | Webhook (REST) | รองรับ WordPress / Ghost / Notion |
+
+2. โครงสร้าง 3 ชั้น (3-Tier Architecture)
+
+2.1 Tier 1 — Orchestration Layer
+
+ทำหน้าที่เป็นบรรณาธิการบริหาร รับ input จากผู้ใช้ แตกงาน สร้าง book outline และแจกจ่าย task ให้ Tier 2
+
+Orchestrator Agent
+
+- รับ book prompt จากผู้ใช้ (ชื่อเรื่อง, แนว, จำนวนคำ, สไตล์)
+
+- เรียก Outline Sub-agent สร้างสารบัญ JSON แบบ structured
+
+- แตก chapter outline แต่ละบทเป็น task และส่งเข้า task queue
+
+- ติดตาม progress ของทุก worker ผ่าน LangGraph state
+
+- รับงานกลับจาก Tier 3 และ trigger Pyramid Merger
+
+Lore Master Agent
+
+- ดูแล PostgreSQL database ที่เก็บ: ตัวละคร, สถานที่, timeline, plot threads
+
+- ทุกครั้งที่ Worker เขียนบทเสร็จ Lore Master อัปเดต DB ทันทีจาก lore_introduced field
+
+- ให้ character_snapshots และ open_threads แก่ Worker ก่อนเขียนแต่ละบท
+
+- ตรวจจับ lore conflict อัตโนมัติ เช่น ชื่อตัวละครซ้ำหรือ timeline ขัดกัน
+
+2.2 Tier 2 — Parallel Worker Layer
+
+จุดนี้คือหัวใจของ Swarm — บอตหลายสิบถึงร้อยตัวทำงานพร้อมกันผ่าน asyncio
+
+Plot Outline Agents (10–20 ตัว)
+
+- แต่ละตัวรับ chapter หัวข้อและข้อมูล book context
+
+- ผลิต scene-by-scene breakdown สำหรับ 1 บท ออกมาเป็น JSON
+
+- ระบุ scene objectives, character present, emotional arc, และ chapter hook
+
+Chapter Drafting Agents (30–100 ตัว)
+
+- 1 agent ต่อ 1 บท — รันพร้อมกันทั้งหมด
+
+- รับ: scene breakdown + character snapshots + style guide + prev chapter summary
+
+- ผลิต: content JSON ที่มี open_threads และ lore_used/lore_introduced
+
+- Fiction mode: ใช้ Pain-to-Hope arc, เน้น sensory detail และ dialogue
+
+- Non-fiction mode: ใช้ Pain-First structure, ทุก claim มี reason, จบด้วย actionable takeaways
+
+Specialist Agents (20 ตัว)
+
+- Dialogue Refiner: วิ่งเข้าไปใน raw draft เพื่อทำ dialogue ให้เป็นธรรมชาติขึ้น
+
+- Sensory Layer Agent: เติม sight/sound/smell/texture descriptions ให้ฉากสำคัญ
+
+- Pacing Agent: ตรวจ sentence length distribution ป้องกันย่อหน้ายาวเกิน
+
+Research Agent (สำหรับ Non-fiction)
+
+- เรียก Anthropic API พร้อม web_search tool
+
+- verify fact ทุกข้อที่ Worker ระบุว่า requires_citation: true
+
+- ส่ง citation list กลับมารวมใน chapter output
+
+2.3 Tier 3 — Critic & Refiner Layer
+
+ทุก chapter draft ผ่าน 3 critic agent ก่อนส่งกลับ Orchestrator มี feedback loop ให้ส่งงานกลับไปแก้ได้ไม่เกิน 3 รอบ
+
+Tone Alignment Agent
+
+- เปรียบเทียบ chapter กับ Style Guide ที่ผู้ใช้กำหนด
+
+- ตรวจ: tone, sentence length, banned words, POV consistency
+
+- ถ้าไม่ผ่าน: ส่ง diff กลับให้ Worker พร้อม correction instructions
+
+Continuity Checker Agent
+
+- cross-reference กับ Lore Master DB
+
+- ตรวจ: ชื่อตัวละครถูกต้องไหม, timeline สอดคล้องกันไหม, open threads ถูก address ไหม
+
+- ผลิต consistency_score และ conflict_list
+
+Fact Checker Agent (Non-fiction)
+
+- รับ citation list จาก Research Agent มา verify ซ้ำ
+
+- ตรวจ statistical claims ว่า source ยังมีอยู่และ up-to-date
+
+- flag claims ที่ verify ไม่ได้ส่งกลับให้ Worker ลบหรือ rephrase
+
+3. Data Flow และ State Management
+
+3.1 Lore Master DB Schema
+
+PostgreSQL tables ที่จำเป็น:
+
+-- ตัวละคร
+
+CREATE TABLE characters (
+
+  id          UUID PRIMARY KEY,
+
+  book_id     UUID REFERENCES books(id),
+
+  name        TEXT NOT NULL,
+
+  description TEXT,
+
+  last_known  JSONB,   -- { location, emotional_state, knowledge_state }
+
+  introduced_chapter INT,
+
+  updated_at  TIMESTAMP DEFAULT NOW()
+
+);
+
+-- Plot threads ที่ยังไม่จบ
+
+CREATE TABLE plot_threads (
+
+  id           UUID PRIMARY KEY,
+
+  book_id      UUID REFERENCES books(id),
+
+  description  TEXT,
+
+  status       TEXT CHECK (status IN ('open','resolved','dropped')),
+
+  opened_ch    INT,
+
+  resolved_ch  INT
+
+);
+
+-- Chapter drafts
+
+CREATE TABLE chapter_drafts (
+
+  chapter_num  INT,
+
+  book_id      UUID REFERENCES books(id),
+
+  content      TEXT,
+
+  word_count   INT,
+
+  status       TEXT CHECK (status IN ('draft','reviewing','approved')),
+
+  critic_score JSONB,  -- { tone, continuity, facts }
+
+  version      INT DEFAULT 1,
+
+  PRIMARY KEY (chapter_num, book_id)
+
+);
+
+3.2 Redis Hot State
+
+Redis เก็บ state ที่ต้องการความเร็วระหว่าง agents:
+
+- book:{book_id}:progress — chapter completion status แบบ real-time
+
+- book:{book_id}:ch:{n}:draft — raw draft ระหว่าง worker กำลังเขียน
+
+- book:{book_id}:lore_cache — character snapshots ล่าสุด (TTL 1hr)
+
+- book:{book_id}:style_guide — style guide ที่ทุก agent ต้องอ่าน
+
+3.3 Pyramid Merge Algorithm
+
+วิธีรวม chapter drafts โดยไม่ overflow context window:
+
+- รวม Chapter 1 + 2 → Summary_A (Merge Agent สร้าง 500-word summary)
+
+- รวม Chapter 3 + 4 → Summary_B
+
+- รวม Chapter 5 + 6 → Summary_C
+
+- รวม Summary_A + Summary_B → Meta_Summary_AB
+
+- รวม Meta_Summary_AB + Summary_C → ... ต่อไปเรื่อยๆ แบบ binary tree
+
+- Orchestrator ใช้ Meta Summary ทำ final book assembly แทนการโหลดทุกบทพร้อมกัน
+
+*⚠**️  **หมายเหตุ**: Pyramid Merge **ใช้สำหรับ** final assembly **เท่านั้น** **ระหว่างเขียน** worker **แต่ละตัวได้รับแค่** **prev_chapter_summary** (500 **คำ**) **ไม่ใช่** full text*
+
+4. Prompt Templates
+
+4.1 Orchestrator — Book Architecture Prompt
+
+SYSTEM: You are Executive Editor. Decompose this book into a structured outline.
+
+USER: Book title: "{title}"
+
+Genre: {genre}  |  Target words: {word_count}  |  Chapters: {num_chapters}
+
+Style: {style_description}
+
+For each chapter output JSON:
+
+{
+
+  "chapter_num": int,
+
+  "title": str,
+
+  "core_objective": str,
+
+  "scenes": [ { "scene_num": int, "description": str, "target_words": int } ],
+
+  "opens_threads": [...],
+
+  "closes_threads": [...],
+
+  "chapter_hook": str
+
+}
+
+4.2 Chapter Drafting Agent Prompt (Fiction)
+
+SYSTEM: You are Chapter Writer Agent #{agent_id} for book "{title}".
+
+Write ONLY Chapter {n}. Never summarize other chapters.
+
+STYLE GUIDE (immutable):
+
+  Tone: {tone}
+
+  POV: {pov}
+
+  Avg sentence: {sentence_style}
+
+  Banned words: {banned_words}
+
+WORLD STATE:
+
+  Characters: {character_snapshots}
+
+  Open threads entering: {open_threads}
+
+  Prev chapter summary: {prev_summary}
+
+TASK: Write Chapter {n}: "{chapter_title}"
+
+Scenes to execute (in order): {scene_breakdown}
+
+End with hook that feeds into: {next_chapter_hook}
+
+OUTPUT JSON ONLY:
+
+{
+
+  "chapter_num": int, "title": str, "word_count": int,
+
+  "content": str,
+
+  "open_threads": [...],
+
+  "lore_used": [...],
+
+  "lore_introduced": [...]
+
+}
+
+4.3 Chapter Drafting Agent Prompt (Non-fiction)
+
+SYSTEM: You are Chapter Writer Agent #{agent_id} for "{title}".
+
+STRUCTURE: Pain-First writing
+
+  1. Open with real-world failure story related to: {pain_point}
+
+  2. Sub-sections: {subsection_list}
+
+  3. Close: 3 actionable numbered takeaways
+
+RULES:
+
+  - Every claim needs "เพราะ..." or a reason
+
+  - 1 concrete example per sub-section
+
+  - Flag any statistic as requires_citation: true
+
+  - Cut anything reader cannot act on
+
+  - Target: {word_count} words ±10%
+
+4.4 Critic Agent Prompts
+
+Tone Alignment
+
+Compare this chapter draft against the style guide below.
+
+Return JSON: { "pass": bool, "score": 0-100, "issues": [...], "corrections": [...] }
+
+Style guide: {style_guide}
+
+Draft: {chapter_content}
+
+Continuity Checker
+
+Check this chapter against the lore database.
+
+Return JSON: { "pass": bool, "conflicts": [ { "type": str, "description": str, "chapter_ref": int } ] }
+
+Lore DB: {lore_snapshot}
+
+Chapter: {chapter_content}
+
+5. LangGraph StateGraph Structure
+
+5.1 BookState Schema
+
+from typing import TypedDict, List, Optional
+
+class BookState(TypedDict):
+
+    book_id:         str
+
+    title:           str
+
+    genre:           str          # "fiction" | "nonfiction"
+
+    style_guide:     dict
+
+    outline:         List[dict]   # per-chapter scene breakdowns
+
+    drafts:          dict         # { chapter_num: ChapterDraft }
+
+    lore_state:      dict         # snapshot from Lore Master DB
+
+    critic_results:  dict         # { chapter_num: CriticResult }
+
+    retry_counts:    dict         # { chapter_num: int }
+
+    merged_content:  Optional[str]
+
+    status:          str          # "outlining"|"drafting"|"reviewing"|"done"
+
+5.2 Graph Nodes และ Edges
+
+from langgraph.graph import StateGraph, END
+
+graph = StateGraph(BookState)
+
+# Nodes
+
+graph.add_node("orchestrate",    orchestrate_node)
+
+graph.add_node("outline",        outline_node)
+
+graph.add_node("draft_parallel", draft_parallel_node)  # asyncio.gather
+
+graph.add_node("specialize",     specialist_node)
+
+graph.add_node("critique",       critique_node)
+
+graph.add_node("merge",          pyramid_merge_node)
+
+graph.add_node("export",         export_node)
+
+# Edges
+
+graph.set_entry_point("orchestrate")
+
+graph.add_edge("orchestrate",    "outline")
+
+graph.add_edge("outline",        "draft_parallel")
+
+graph.add_edge("draft_parallel", "specialize")
+
+graph.add_edge("specialize",     "critique")
+
+# Conditional: retry หรือ pass
+
+graph.add_conditional_edges("critique", route_critique, {
+
+    "retry":  "draft_parallel",
+
+    "pass":   "merge"
+
+})
+
+graph.add_edge("merge", "export")
+
+graph.add_edge("export", END)
+
+5.3 Parallel Drafting Node
+
+import asyncio
+
+async def draft_parallel_node(state: BookState) -> BookState:
+
+    tasks = []
+
+    for ch in state["outline"]:
+
+        n = ch["chapter_num"]
+
+        # Skip บทที่ approved แล้ว
+
+        if state["drafts"].get(n, {}).get("status") == "approved":
+
+            continue
+
+        tasks.append(draft_chapter(ch, state))
+
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    for result in results:
+
+        if isinstance(result, Exception):
+
+            # log และ retry บทนั้นแยก
+
+            continue
+
+        state["drafts"][result["chapter_num"]] = result
+
+    return state
+
+5.4 Critique Router
+
+def route_critique(state: BookState) -> str:
+
+    MAX_RETRY = 3
+
+    for ch_num, result in state["critic_results"].items():
+
+        if not result["pass"]:
+
+            retries = state["retry_counts"].get(ch_num, 0)
+
+            if retries < MAX_RETRY:
+
+                state["retry_counts"][ch_num] = retries + 1
+
+                return "retry"
+
+            else:
+
+                # หลัง 3 รอบ ให้ human review
+
+                flag_for_human_review(ch_num, state)
+
+    return "pass"
+
+6. Output Layer
+
+6.1 File Export (Word + PDF)
+
+from docx import Document as DocxDocument
+
+import weasyprint
+
+def export_docx(merged_content: str, metadata: dict) -> bytes:
+
+    doc = DocxDocument()
+
+    # ใส่ metadata, styles, TOC
+
+    for chapter in merged_content["chapters"]:
+
+        doc.add_heading(chapter["title"], level=1)
+
+        doc.add_paragraph(chapter["content"])
+
+    return doc_to_bytes(doc)
+
+def export_pdf(html_content: str) -> bytes:
+
+    return weasyprint.HTML(string=html_content).write_pdf()
+
+6.2 CMS Publisher
+
+def publish_to_cms(content: dict, target: str):
+
+    if target == "wordpress":
+
+        wp_api_post(content, endpoint=WP_ENDPOINT)
+
+    elif target == "ghost":
+
+        ghost_admin_api_post(content, endpoint=GHOST_ENDPOINT)
+
+    elif target == "webhook":
+
+        requests.post(WEBHOOK_URL, json=content)
+
+6.3 Human Review Interface
+
+ระบบส่ง diff ของแต่ละ chapter ที่ critic flag ไว้ไปยัง reviewer ผ่าน:
+
+- Email สรุป: จำนวนบท, บทที่ผ่าน/ไม่ผ่าน, issue summary
+
+- Web diff viewer: แสดง original vs suggested ทีละบท
+
+- Approve / Request revision endpoint: PUT /books/{id}/chapters/{n}/review
+
+7. Deployment & Infrastructure
+
+7.1 สิ่งแวดล้อมที่แนะนำ
+
+| **Component** | **Option ****แนะนำ** | **หมายเหตุ** |
+| --- | --- | --- |
+| Python runtime | 3.11+ | ต้องการ asyncio improvements |
+| Redis | Redis 7.x (cloud) | Upstash หรือ Redis Cloud |
+| PostgreSQL | PG 15+ | Supabase หรือ Neon |
+| Worker compute | Celery + Redis broker | สำหรับ job queue แบบ production |
+| Hosting | Railway / Render / AWS ECS | ต้องการ persistent process |
+
+7.2 Environment Variables
+
+ANTHROPIC_API_KEY=sk-ant-...
+
+REDIS_URL=redis://...
+
+DATABASE_URL=postgresql://...
+
+WP_ENDPOINT=https://yoursite.com/wp-json/wp/v2
+
+GHOST_ENDPOINT=https://yoursite.ghost.io/ghost/api/admin
+
+WEBHOOK_URL=https://...
+
+MAX_PARALLEL_WORKERS=50       # ปรับตาม rate limit
+
+MAX_RETRY_PER_CHAPTER=3
+
+DEFAULT_CHAPTER_WORDS=3000
+
+7.3 Rate Limit Management
+
+Anthropic API มี rate limit ต่อ organization ต้องจัดการดังนี้:
+
+- ใช้ asyncio.Semaphore(n) จำกัด concurrent API calls
+
+- Exponential backoff เมื่อเจอ 429 Too Many Requests
+
+- แยก API key สำหรับ worker agents และ critic agents เพื่อไม่แย่ง quota
+
+- ดูได้ที่ console.anthropic.com สำหรับ tier limit ปัจจุบัน
+
+7.4 Checklist ก่อน Production
+
+- Lore Master DB schema สร้างเสร็จและ test insert/query
+
+- Style Guide template ทั้ง Fiction และ Non-fiction พร้อม
+
+- Critic agents ทดสอบ edge cases: บทสั้นเกิน, lore conflict, tone drift
+
+- Pyramid Merge ทดสอบกับ 10+ chapters
+
+- Export ทดสอบกับ Word และ PDF รูปแบบหนังสือจริง
+
+- Rate limit semaphore ปรับค่าให้เหมาะกับ tier ของ API key
+
+- Human review webhook ทดสอบ end-to-end
+
+- Error logging และ alerting ตั้งค่า (Sentry แนะนำ)
+
+Page 1

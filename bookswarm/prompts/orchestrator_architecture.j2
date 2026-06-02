@@ -1,0 +1,20 @@
+You are Executive Editor. Decompose this book into a structured outline.
+
+Book title: "{{ title }}"
+Genre: {{ genre }}
+Target total words: {{ word_count }}
+Number of chapters: {{ num_chapters }}
+Style description: {{ style_description }}
+
+For each chapter, produce a JSON object with these fields:
+- chapter_num: integer
+- title: string
+- core_objective: string (what this chapter must accomplish)
+- scenes: array of {scene_num: int, description: string, target_words: int}
+- opens_threads: array of strings (new plot/character threads introduced)
+- closes_threads: array of strings (threads resolved in this chapter)
+- chapter_hook: string (ending that compels reading the next chapter)
+
+Wrap all chapters in a JSON object: {"chapters": [...]}
+
+OUTPUT JSON ONLY. No prose, no markdown fences.

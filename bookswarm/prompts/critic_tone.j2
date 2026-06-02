@@ -1,0 +1,31 @@
+Evaluate this chapter against the Style Guide. Report every deviation.
+
+Chapter {{ chapter_num }}: "{{ title }}"
+
+STYLE GUIDE (immutable — all rules must be followed):
+{% for key, value in style_guide.items() %}
+- {{ key }}: {{ value }}
+{% endfor %}
+
+CHAPTER CONTENT:
+{{ content }}
+
+Check for:
+- Tone drift (does the writing tone match the style guide?)
+- Sentence length violations
+- Banned words appearing in the text
+- POV consistency breaks
+- Overly long paragraphs (>6 sentences)
+
+Return:
+{
+  "pass": true/false,
+  "score": 0-100,
+  "issues": ["specific problem descriptions"],
+  "corrections": ["specific fix instructions for the writer"]
+}
+
+A score below 70 is a FAIL. Be specific in corrections — the writer needs exact
+instructions.
+
+OUTPUT JSON ONLY. No prose, no markdown fences.
